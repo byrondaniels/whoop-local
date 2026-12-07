@@ -1,0 +1,6 @@
+.venv/
+data/
+export/
+dashboard/
+__pycache__/
+.env

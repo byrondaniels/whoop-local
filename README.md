@@ -2,7 +2,7 @@
 
 Read a WHOOP 5.0 band over Bluetooth from a Mac, with no WHOOP app, account or cloud, and turn the
 data into daily recovery, sleep, strain, detected activities and heart-rate zones on a local
-dashboard, with two Telegram messages a day.
+dashboard, with one short Telegram message each morning.
 
 Not affiliated with WHOOP. Built by one wearer for one band (WHOOP 5.0, firmware 50.44.1.0). It
 works end to end for that band; nothing here has been tried on another band, firmware or person.
@@ -18,8 +18,11 @@ pipeline built on top of it.
   oxygen, time asleep, sleep need and performance, day strain, minutes in heart-rate zones 1 to 5.
 - **Detected activities**, each with duration, strain, average and maximum heart rate and zone minutes.
 - **A dashboard**: one self-contained HTML file (light and dark), optionally copied to another machine.
-- **Telegram**: a morning summary shortly after you wake (with a warning when a reading is far from
-  your normal), an evening summary of the day's activities, and a weekly section on Sundays.
+- **Telegram**: one message shortly after you wake with sleep, resting HR and HRV against your
+  30-day average, a warning when a reading is far from your normal, and a weekly section on Sundays.
+
+It is deliberately quiet: no daily scores to chase, no evening message, no streaks. Recovery and strain
+are on the dashboard but not pushed to you.
 
 What it does not do: sleep stages, muscular strain, activity type (everything is "Activity"),
 calories, alarms, or anything that writes settings to the band.
@@ -129,8 +132,7 @@ TELEGRAM_CHAT_ID=123456789
 ```
 
 5. `.venv/bin/python notify.py --test` sends a test message. `notify.py --dry-run` prints the morning
-   summary without sending; add `--weekly` to preview the Sunday section, or `--evening` for the
-   evening one.
+   summary without sending; add `--weekly` to preview the Sunday section.
 
 ### 7. Run it every day
 
@@ -143,12 +145,12 @@ nohup ./morning_loop.sh >> data/morning.log 2>&1 &
 - **Morning** (from 05:00): syncs every few minutes, and sends the summary about 10 minutes after a
   wake-up shows in the data. If you fall back asleep it sends one corrected summary. If the band
   cannot be reached by 13:00 it says so.
-- **Evening** (20:00): syncs, rebuilds, and sends the day's activities with zone minutes.
-- **Sunday**: the morning summary also carries the week's zone minutes against earlier weeks and one
-  or two things to work on.
+- **Sunday**: the morning summary also carries the week's zone minutes against earlier weeks, progress
+  against the activity guideline (150 moderate minutes, vigorous counting double), bedtime regularity,
+  the 30-day resting HR and HRV against three months ago, and one or two things to work on.
 
 The loop does not survive a reboot; start it again afterwards. The band must be in range of the Mac
-and not held by the phone at those times. Once your membership has ended, add `--keep`
+and not held by the phone in the morning. Once your membership has ended, add `--keep`
 (`./morning_loop.sh --keep`) so the marker is left advanced and each sync only fetches new data.
 
 ### 8. Host the dashboard elsewhere (optional)
@@ -207,8 +209,8 @@ data are marked "Local".
 | `metrics.py` | Model fitting, daily metrics, zone minutes, activity detection, `compare()` |
 | `dashboard.py` | Builds `dashboard/index.html` |
 | `run.py` | Runs import, fitting, ingest, metrics, activities and dashboard in order |
-| `notify.py` | Telegram messages: morning (with warnings and the Sunday section) and `--evening` |
-| `morning.py`, `evening.py`, `morning_loop.sh` | The two daily jobs and the loop that keeps them running |
+| `notify.py` | The Telegram morning message, with warnings and the Sunday section |
+| `morning.py`, `morning_loop.sh` | The daily job and the loop that keeps it running |
 | `backfill_retry.sh` | Example retry loop for a long history re-read |
 | `tests/synthetic.py` | End-to-end check on made-up band data in a throwaway folder (needs your export in `export/data`) |
 | `vendor/wearable5.0` | Protocol library (git submodule): framing, decoders, metric formulas, protocol notes |
@@ -231,7 +233,7 @@ them. `data/`, `export/`, `dashboard/` and `.env` are not committed.
 ## Known gaps
 
 - Two of 21 calibration nights read more than two hours short on sleep; not yet investigated.
-- The corrected-morning-summary path and the evening job are new and lightly exercised.
+- The corrected-morning-summary path is new and lightly exercised.
 - Behaviour after a membership ends (whether the band keeps recording, syncing with `--keep` only)
   is untested.
 - macOS only; the scripts assume `bleak` on CoreBluetooth.

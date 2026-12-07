@@ -2,7 +2,7 @@
 
   notify.py --dry-run     print the message, send nothing
   notify.py               send the latest day's summary (once per day unless --force)
-  notify.py --evening     send today's activities and heart-rate zones (once per day unless --force)
+  notify.py --dry-run --weekly   preview with the Sunday section added
   notify.py --test        send a short test message
 
 Reads TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID from ~/whoop/.env (KEY=value lines) or the environment.
@@ -44,19 +44,17 @@ def _delta(value, history: list, fmt) -> str:
 
 
 def summary(db) -> tuple:
-    """Recovery, resting HR, sleep and HRV, each with its difference from the 30-day average."""
+    """Sleep, resting HR and HRV, each with its difference from the 30-day average; warnings; on Sunday the week."""
     days = [d for d in dashboard.merged_days(db) if d["source"]]
     if not days:
         return None, "No data yet."
     d, hist = days[-1], days[-31:-1]
     past = lambda k: [h.get(k) for h in hist]  # noqa: E731
-    rec = d.get("recovery")
-    mark = "⚪" if rec is None else "🟢" if rec >= 67 else "🟡" if rec >= 34 else "🔴"
-    lines = [f"{mark} Recovery {'–' if rec is None else round(rec)}%{_delta(rec, past('recovery'), lambda x: f'{x:.0f}')}"]
-    if d.get("rhr") is not None:
-        lines.append(f"RHR {round(d['rhr'])} bpm{_delta(d['rhr'], past('rhr'), lambda x: f'{x:.0f}')}")
+    lines = []
     if d.get("asleep_min") is not None:
         lines.append(f"Sleep {_hm(d['asleep_min'])}{_delta(d['asleep_min'], past('asleep_min'), _hm)}")
+    if d.get("rhr") is not None:
+        lines.append(f"RHR {round(d['rhr'])} bpm{_delta(d['rhr'], past('rhr'), lambda x: f'{x:.0f}')}")
     if d.get("hrv") is not None:
         lines.append(f"HRV {round(d['hrv'])} ms{_delta(d['hrv'], past('hrv'), lambda x: f'{x:.0f}')}")
     lines.append("vs 30-day average")
@@ -67,8 +65,13 @@ def summary(db) -> tuple:
     return d["date"], "\n".join(lines)
 
 
+GUIDELINE_MIN = 150  # moderate-equivalent minutes a week
+
+
 def weekly(days: list) -> list:
-    """Zone minutes for the last 7 days against the average of earlier weeks, and one or two things to work on."""
+    """The week: zone minutes against earlier weeks and the activity guideline, bedtime regularity,
+    the 30-day trend against three months ago, and one or two things to work on."""
+    import datetime as dt
     zk = [f"z{k}_min" for k in range(1, 6)]
     total = lambda w: [sum(d.get(k) or 0 for d in w) for k in zk]  # noqa: E731
     has = lambda w: sum(1 for d in w if d.get("z1_min") is not None)  # noqa: E731
@@ -81,18 +84,36 @@ def weekly(days: list) -> list:
     diff = lambda i: "" if base is None else f" ({'+' if now[i] >= base[i] else '−'}{abs(round(now[i] - base[i]))})"  # noqa: E731
     out = ["", "Zone minutes this week" + (f" (vs {len(earlier)}-week average)" if base else ""),
            " · ".join(f"Z{i + 1} {round(now[i])}{diff(i)}" for i in range(5))]
+    # Guideline: 150 moderate minutes a week, vigorous minutes counting double. By heart-rate reserve,
+    # moderate is 40-59 % (zone 1) and vigorous is 60 % and up (zones 2-5).
+    vigorous = sum(now[1:])
+    out.append(f"Activity guideline: {round(now[0] + 2 * vigorous)} of {GUIDELINE_MIN} min "
+               f"({round(now[0])} moderate + {round(vigorous)} vigorous counted double)")
+    local = lambda t: dt.datetime.fromtimestamp(t)  # noqa: E731
+    beds = [((local(d["sleep_onset"]).hour - 12) % 24) * 60 + local(d["sleep_onset"]).minute
+            for d in week if d.get("sleep_onset")]  # minutes after local noon
+    spread = None
+    if len(beds) >= 4:
+        mean = sum(beds) / len(beds)
+        spread = (sum((b - mean) ** 2 for b in beds) / len(beds)) ** 0.5
+        clock = dt.datetime(2000, 1, 1, 12) + dt.timedelta(minutes=mean)
+        out.append(f"Bedtime: average {clock.strftime('%-I:%M %p')}, varied by ±{round(spread)} min")
+    avg = lambda rows, k: (lambda v: sum(v) / len(v) if len(v) >= 14 else None)([r[k] for r in rows if r.get(k) is not None])  # noqa: E731
+    trend = []
+    for key, name, unit in (("rhr", "resting HR", " bpm"), ("hrv", "HRV", " ms")):
+        recent, before = avg(days[-30:], key), avg(days[-120:-90], key)
+        if recent is not None and before is not None:
+            trend.append(f"{name} {round(recent)}{unit} ({'+' if recent >= before else '−'}{abs(round(recent - before))})")
+    if trend:
+        out.append("Last 30 days vs 3 months ago: " + ", ".join(trend))
     tips = []
     slept = [d for d in week if d.get("asleep_min") and d.get("sleep_need_min")]
     if slept:
         short = sum(d["sleep_need_min"] - d["asleep_min"] for d in slept) / len(slept)
         if short >= 30:
             tips.append(f"sleep ran {_hm(short)} a night under what you needed, so get to bed earlier")
-    beds = [((d["sleep_onset"] - 43200) % 86400) / 60 for d in week if d.get("sleep_onset")]  # minutes after noon
-    if len(beds) >= 5:
-        mean = sum(beds) / len(beds)
-        spread = (sum((b - mean) ** 2 for b in beds) / len(beds)) ** 0.5
-        if spread >= 45:
-            tips.append(f"bedtime moved around by about {round(spread)} min, so keep it steadier")
+    if spread is not None and spread >= 45:
+        tips.append("bedtime moved around a lot, so keep it steadier")
     recs = [d["recovery"] for d in week if d.get("recovery") is not None]
     low_recovery = recs and sum(recs) / len(recs) < 50
     if low_recovery:
@@ -103,6 +124,8 @@ def weekly(days: list) -> list:
             tips.append(f"zone 2–3 time was {round(base[1] + base[2] - easy)} min below normal, so add a steady cardio session")
         elif hard < 0.5 * (base[3] + base[4]) and base[3] + base[4] >= 10:
             tips.append("there was little zone 4–5 work, so add one hard session")
+    if now[0] + 2 * vigorous < GUIDELINE_MIN and not low_recovery:
+        tips.insert(0, f"activity was {round(GUIDELINE_MIN - now[0] - 2 * vigorous)} min short of the guideline, so move more")
     if tips:
         text = "; ".join(tips[:2])
         out.append("Next week: " + text[0].upper() + text[1:] + ".")
@@ -132,30 +155,6 @@ def alerts(d: dict, hist: list) -> list:
     return out
 
 
-def evening(db) -> tuple:
-    """Today's detected activities with minutes in each heart-rate zone, and the day's totals."""
-    import datetime as dt
-    today = dt.date.today().isoformat()
-    day = db.execute("SELECT * FROM days WHERE date = ? AND source = 'local'", (today,)).fetchone()
-    since = day["sleep_wake"] if day and day["sleep_wake"] else int(dt.datetime.combine(dt.date.today(), dt.time()).timestamp())
-    zones = lambda z: " · ".join(f"Z{k + 1} {round(m)}" for k, m in enumerate(z)) + " min"  # noqa: E731
-    lines = [f"Today: strain {day['strain']:.1f}" if day and day["strain"] is not None else "Today"]
-    acts = db.execute("SELECT * FROM workouts WHERE source = 'local' AND start >= ? ORDER BY start", (since,)).fetchall()
-    for w in acts:
-        mins = (w["end"] - w["start"]) / 60
-        start = dt.datetime.fromtimestamp(w["start"]).strftime("%-I:%M %p")
-        lines.append(f"\n{w['name']} {start} · {_hm(mins)} · strain {w['strain']:.1f} · avg {round(w['avg_hr'])} bpm")
-        lines.append(zones([(w[f"z{k}"] or 0) / 100 * mins for k in range(1, 6)]))
-    if not acts:
-        lines.append("No activities detected.")
-    if day and day["z1_min"] is not None:
-        lines.append("\nWhole day: " + zones([day[f"z{k}_min"] or 0 for k in range(1, 6)]))
-    newest = db.execute("SELECT MAX(unix_s) m FROM samples").fetchone()["m"]
-    if newest and dt.datetime.now().timestamp() - newest > 3600:
-        lines.append(f"\nBand last synced {dt.datetime.fromtimestamp(newest).strftime('%-I:%M %p')}; anything later is missing.")
-    return today, "\n".join(lines)
-
-
 def send(text: str) -> dict:
     cfg = config()
     if not cfg.get("TELEGRAM_BOT_TOKEN") or not cfg.get("TELEGRAM_CHAT_ID"):
@@ -171,8 +170,8 @@ if __name__ == "__main__":
     if "--test" in sys.argv:
         print("sent" if send("Band dashboard: Telegram is connected.").get("ok") else "failed")
         sys.exit(0)
-    key = "last_evening" if "--evening" in sys.argv else "last_notified"
-    date, text = evening(db) if "--evening" in sys.argv else summary(db)
+    key = "last_notified"
+    date, text = summary(db)
     if "--dry-run" in sys.argv:
         print(text)
         sys.exit(0)

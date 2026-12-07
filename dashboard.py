@@ -174,8 +174,6 @@ const tiles = [
   ['HRV', fmt(L.hrv), 'ms', delta('hrv',0,' ms')],
   ['Resting heart rate', fmt(L.rhr), 'bpm', delta('rhr',0,' bpm')],
   ['Respiratory rate', fmt(L.resp_rate,1), '/min', delta('resp_rate',1,'')],
-  ['Skin temperature', fmt(L.skin_temp_c,1), '°C', delta('skin_temp_c',1,'°')],
-  ['Blood oxygen', fmt(L.spo2,1), '%', ''],
 ];
 document.getElementById('tiles').innerHTML = tiles.map(t =>
   `<div class="tile"><div class="label">${t[0]}</div><div class="value">${t[1]}<small>${t[2]}</small></div><div class="note">${t[3]}</div></div>`).join('');

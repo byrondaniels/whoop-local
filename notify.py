@@ -109,8 +109,8 @@ def weekly(days: list) -> list:
     now = total(week)
     base = [sum(col) / len(col) for col in zip(*map(total, earlier))] if earlier else None
     diff = lambda i: "" if base is None else f" ({'+' if now[i] >= base[i] else '−'}{abs(round(now[i] - base[i]))})"  # noqa: E731
-    out = ["", "Zone minutes this week" + (f" (vs {len(earlier)}-week average)" if base else ""),
-           " · ".join(f"Z{i + 1} {round(now[i])}{diff(i)}" for i in range(5))]
+    out = ["", "Zone minutes this week" + (f" (vs {len(earlier)}-week average)" if base else "")]
+    out += [f"Zone {i + 1}: {round(now[i])} min{diff(i)}" for i in range(5)]
     # Guideline: 150 moderate minutes a week, vigorous minutes counting double. By heart-rate reserve,
     # moderate is 40-59 % (zone 1) and vigorous is 60 % and up (zones 2-5).
     vigorous = sum(now[1:])
@@ -190,12 +190,12 @@ def evening(db) -> tuple:
     day = db.execute("SELECT * FROM days WHERE date = ? AND source = 'local'", (today,)).fetchone()
     lines = ["Today"]
     if day and day["z1_min"] is not None:
-        lines.append(" · ".join(f"Z{k} {round(day[f'z{k}_min'] or 0)}" for k in range(1, 6)) + " min")
+        lines += [f"Zone {k}: {round(day[f'z{k}_min'] or 0)} min" for k in range(1, 6)]
     else:
         lines.append("No heart-rate zone data for today.")
     steps = metrics.steps_on(db, today)
     if steps is not None:
-        lines.append(f"Steps {steps:,}")
+        lines.append(f"Steps: {steps:,}")
     newest = db.execute("SELECT MAX(unix_s) m FROM samples").fetchone()["m"]
     if newest and dt.datetime.now().timestamp() - newest > 3600:
         lines.append(f"Band last synced {dt.datetime.fromtimestamp(newest).strftime('%-I:%M %p')}; anything later is missing.")

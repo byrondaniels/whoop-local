@@ -2,7 +2,7 @@
 
 Read a WHOOP 5.0 band over Bluetooth from a Mac, with no WHOOP app, account or cloud, and turn the
 data into daily recovery, sleep, strain, detected activities and heart-rate zones on a local
-dashboard, with one short Telegram message each morning.
+dashboard, with two short Telegram messages a day.
 
 Not affiliated with WHOOP. Built by one wearer for one band (WHOOP 5.0, firmware 50.44.1.0). It
 works end to end for that band; nothing here has been tried on another band, firmware or person.
@@ -18,11 +18,11 @@ pipeline built on top of it.
   oxygen, time asleep, sleep need and performance, day strain, minutes in heart-rate zones 1 to 5.
 - **Detected activities**, each with duration, strain, average and maximum heart rate and zone minutes.
 - **A dashboard**: one self-contained HTML file (light and dark), optionally copied to another machine.
-- **Telegram**: one message shortly after you wake with sleep, resting HR and HRV against your
-  30-day average, a warning when a reading is far from your normal, and a weekly section on Sundays.
+- **Telegram**, twice a day: shortly after you wake, recovery, sleep, resting HR and HRV against your
+  30-day average, the band's battery, a warning when a reading is far from your normal, and a weekly
+  section on Sundays; at 8 PM, the day's minutes in each heart-rate zone and steps.
 
-It is deliberately quiet: no daily scores to chase, no evening message, no streaks. Recovery and strain
-are on the dashboard but not pushed to you.
+It is deliberately quiet: two messages a day, no streaks. Strain is on the dashboard but not pushed to you.
 
 What it does not do: sleep stages, muscular strain, activity type (everything is "Activity"),
 calories, alarms, or anything that writes settings to the band.
@@ -209,8 +209,8 @@ data are marked "Local".
 | `metrics.py` | Model fitting, daily metrics, zone minutes, activity detection, `compare()` |
 | `dashboard.py` | Builds `dashboard/index.html` |
 | `run.py` | Runs import, fitting, ingest, metrics, activities and dashboard in order |
-| `notify.py` | The Telegram morning message, with warnings and the Sunday section |
-| `morning.py`, `morning_loop.sh` | The daily job and the loop that keeps it running |
+| `notify.py` | The Telegram messages: morning (with warnings and the Sunday section) and evening |
+| `morning.py`, `evening.py`, `morning_loop.sh` | The two daily jobs and the loop that keeps them running |
 | `backfill_retry.sh` | Example retry loop for a long history re-read |
 | `tests/synthetic.py` | End-to-end check on made-up band data in a throwaway folder (needs your export in `export/data`) |
 | `vendor/wearable5.0` | Protocol library (git submodule): framing, decoders, metric formulas, protocol notes |

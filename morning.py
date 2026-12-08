@@ -55,9 +55,13 @@ def main() -> int:
     keep = ["--keep"] if "--keep" in sys.argv else []
     target = dt.date.today() if dt.datetime.now().hour < GIVE_UP_HOUR else dt.date.today() + dt.timedelta(days=1)
     db = store.connect()
-    if store.get_setting(db, "last_notified") == target.isoformat():  # today's summary already went out
-        target += dt.timedelta(days=1)
+    done = store.get_setting(db, "last_notified") == target.isoformat()
     db.close()
+    if done and target == dt.date.today():  # today's summary already went out; morning_loop.sh carries on
+        log("already sent for", target)
+        return 0
+    if done:
+        target += dt.timedelta(days=1)
     log("morning job armed for", target)
     sent_wake = None  # wake time the last message was based on
     while True:

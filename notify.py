@@ -3,6 +3,7 @@
   notify.py --dry-run     print the message, send nothing
   notify.py               send the latest day's summary (once per day unless --force)
   notify.py --dry-run --weekly   preview with the Sunday section added
+  notify.py --evening     send today's zone minutes and steps (add --dry-run to preview)
   notify.py --test        send a short test message
 
 Reads TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID from ~/whoop/.env (KEY=value lines) or the environment.
@@ -181,6 +182,26 @@ def alerts(d: dict, hist: list) -> list:
     return out
 
 
+def evening(db) -> tuple:
+    """Today's minutes in each heart-rate zone (since waking) and steps (since midnight)."""
+    import datetime as dt
+    import metrics
+    today = dt.date.today().isoformat()
+    day = db.execute("SELECT * FROM days WHERE date = ? AND source = 'local'", (today,)).fetchone()
+    lines = ["Today"]
+    if day and day["z1_min"] is not None:
+        lines.append(" · ".join(f"Z{k} {round(day[f'z{k}_min'] or 0)}" for k in range(1, 6)) + " min")
+    else:
+        lines.append("No heart-rate zone data for today.")
+    steps = metrics.steps_on(db, today)
+    if steps is not None:
+        lines.append(f"Steps {steps:,}")
+    newest = db.execute("SELECT MAX(unix_s) m FROM samples").fetchone()["m"]
+    if newest and dt.datetime.now().timestamp() - newest > 3600:
+        lines.append(f"Band last synced {dt.datetime.fromtimestamp(newest).strftime('%-I:%M %p')}; anything later is missing.")
+    return today, "\n".join(lines)
+
+
 def send(text: str) -> dict:
     cfg = config()
     if not cfg.get("TELEGRAM_BOT_TOKEN") or not cfg.get("TELEGRAM_CHAT_ID"):
@@ -196,8 +217,9 @@ if __name__ == "__main__":
     if "--test" in sys.argv:
         print("sent" if send("Band dashboard: Telegram is connected.").get("ok") else "failed")
         sys.exit(0)
-    key = "last_notified"
-    date, text = summary(db)
+    evening_run = "--evening" in sys.argv
+    key = "last_evening" if evening_run else "last_notified"
+    date, text = evening(db) if evening_run else summary(db)
     if "--dry-run" in sys.argv:
         print(text)
         sys.exit(0)

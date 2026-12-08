@@ -290,6 +290,21 @@ def _history(db, before_date: str) -> list:
     return [rows[d] for d in sorted(rows)]
 
 
+def steps_on(db, date: str):
+    """Steps taken on a local calendar date. The band's counter restarts at odd times, so add up its rises."""
+    import datetime as dt
+    start = int(dt.datetime.combine(dt.date.fromisoformat(date), dt.time()).timestamp())
+    before = db.execute("SELECT steps FROM samples WHERE unix_s < ? AND unix_s >= ? AND steps IS NOT NULL "
+                        "ORDER BY unix_s DESC LIMIT 1", (start, start - 3600)).fetchone()
+    prev, total, seen = (before[0] if before else None), 0, False
+    for (s,) in db.execute("SELECT steps FROM samples WHERE unix_s >= ? AND unix_s < ? AND steps IS NOT NULL "
+                           "ORDER BY unix_s", (start, start + 86400)):
+        if prev is not None:
+            total += s - prev if s >= prev else s
+        prev, seen = s, True
+    return total if seen else None
+
+
 def compute_days(db, since: int = None) -> list:
     """Recompute local days from samples at or after `since` (default: everything)."""
     span = db.execute("SELECT MIN(unix_s) lo, MAX(unix_s) hi FROM samples").fetchone()

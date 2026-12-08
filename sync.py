@@ -38,6 +38,7 @@ ABORT_HISTORY, SEND_HISTORY, HISTORY_RESULT, GET_DATA_RANGE, GET_HELLO = 20, 22,
 ALLOWED = {ABORT_HISTORY, SEND_HISTORY, HISTORY_RESULT, GET_DATA_RANGE, GET_HELLO}
 PAGES_PER_HOUR = 245
 OUT = os.path.join(HERE, "data", "history")
+BATTERY_LOG = os.path.join(HERE, "data", "battery.jsonl")
 
 
 def stamp(t):
@@ -62,6 +63,9 @@ class Band:
                 continue
             if d.get("packet_type") == 36:
                 self.replies.append(d)
+                if d.get("command") == GET_HELLO and (d.get("fields") or {}).get("battery_tenths") is not None:
+                    with open(BATTERY_LOG, "a") as b:  # one reading per sync, for the morning message
+                        b.write(json.dumps({"t": time.time(), "pct": d["fields"]["battery_tenths"] / 10}) + "\n")
             elif d.get("packet_type") == 49:
                 if d.get("meta_type") == 2:
                     self.log.flush()

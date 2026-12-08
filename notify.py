@@ -60,11 +60,35 @@ def summary(db) -> tuple:
     if d.get("hrv") is not None:
         lines.append(f"HRV {round(d['hrv'])} ms{_delta(d['hrv'], past('hrv'), lambda x: f'{x:.0f}')}")
     lines.append("vs 30-day average")
+    lines += battery()
     lines += alerts(d, hist)
     import datetime as dt
     if dt.date.fromisoformat(d["date"]).weekday() == 6 or "--weekly" in sys.argv:  # Sunday: add the week in review
         lines += weekly(days[:-1])
     return d["date"], "\n".join(lines)
+
+
+def battery() -> list:
+    """Latest battery reading from the sync, with days left at the rate it has drained since the last charge."""
+    path = os.path.join(HERE, "data", "battery.jsonl")
+    if not os.path.exists(path):
+        return []
+    rows = [json.loads(line) for line in open(path) if line.strip()]
+    if not rows:
+        return []
+    run = [rows[-1]]
+    for r in reversed(rows[:-1]):  # walk back to the last charge
+        if r["pct"] < run[0]["pct"] - 1:
+            break
+        run.insert(0, r)
+    now, text = rows[-1]["pct"], f"Battery {round(rows[-1]['pct'])}%"
+    days = (run[-1]["t"] - run[0]["t"]) / 86400
+    if days >= 0.5 and run[0]["pct"] - now >= 2:
+        left = now / ((run[0]["pct"] - now) / days)
+        text += f" (about {left:.0f} day{'' if round(left) == 1 else 's'} left)" if left >= 1 else " (charge today)"
+    elif now < 15:
+        text += " (charge today)"
+    return [text]
 
 
 GUIDELINE_MIN = 150  # moderate-equivalent minutes a week

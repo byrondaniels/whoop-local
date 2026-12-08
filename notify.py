@@ -51,6 +51,8 @@ def summary(db) -> tuple:
     d, hist = days[-1], days[-31:-1]
     past = lambda k: [h.get(k) for h in hist]  # noqa: E731
     lines = []
+    if d.get("recovery") is not None:
+        lines.append(f"Recovery {round(d['recovery'])}%{_delta(d['recovery'], past('recovery'), lambda x: f'{x:.0f}')}")
     if d.get("asleep_min") is not None:
         lines.append(f"Sleep {_hm(d['asleep_min'])}{_delta(d['asleep_min'], past('asleep_min'), _hm)}")
     if d.get("rhr") is not None:

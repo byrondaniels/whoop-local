@@ -65,7 +65,11 @@ def summary(db) -> tuple:
     lines += alerts(d, hist)
     import datetime as dt
     if dt.date.fromisoformat(d["date"]).weekday() == 6 or "--weekly" in sys.argv:  # Sunday: add the week in review
-        lines += weekly(days[:-1])
+        week = weekly(days[:-1])
+        if week:
+            import healthspan
+            week[-1:-1] = healthspan.line(db)  # just above the "Next week" line
+        lines += week
     return d["date"], "\n".join(lines)
 
 

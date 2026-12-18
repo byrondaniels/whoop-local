@@ -210,6 +210,7 @@ data are marked "Local".
 | `dashboard.py` | Builds `dashboard/index.html` |
 | `run.py` | Runs import, fitting, ingest, metrics, activities and dashboard in order |
 | `notify.py` | The Telegram messages: morning (with warnings and the Sunday section) and evening |
+| `healthspan.py` | Approximate "effective age" from WHOOP's published Healthspan method; one line in the Sunday section |
 | `morning.py`, `evening.py`, `morning_loop.sh` | The two daily jobs and the loop that keeps them running |
 | `backfill_retry.sh` | Example retry loop for a long history re-read |
 | `tests/synthetic.py` | End-to-end check on made-up band data in a throwaway folder (needs your export in `export/data`) |
